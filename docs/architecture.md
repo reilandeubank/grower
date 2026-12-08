@@ -27,6 +27,8 @@ Code comments refer to the sections below by name.
 - Migrations: goose up/down files, applied on boot in a transaction.
   The binary refuses to start against a newer database.
 - Pragmas: `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000`, `synchronous=NORMAL`.
+- Upkeep: after each nightly backup and on graceful shutdown, the writer runs `PRAGMA optimize` (fresh query planner statistics) and `PRAGMA wal_checkpoint(TRUNCATE)` (automatic checkpoints never shrink the `-wal` file after a burst of writes).
+  Failures are logged and retried the next night.
   One writer connection, a read pool.
 - IDs are text ULIDs generated in Go.
   Timestamps are `TEXT` RFC 3339 UTC.

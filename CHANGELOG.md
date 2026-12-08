@@ -30,6 +30,7 @@ Versions follow [semantic versioning](https://semver.org/); every release's data
 - Multi-arch images: `linux/arm64` alongside `linux/amd64`.
 - Images are no longer tagged `:sha-<commit>`; pin a release instead (existing `:sha-` tags stay available).
 - Open-source release: MIT license, generic deployment docs (Docker Compose, any reverse proxy), contributing and security policies.
+- The database tidies itself after each nightly backup and on shutdown: SQLite refreshes its query statistics, and the write-ahead log (`grower.db-wal`) shrinks back instead of staying at its largest size after an import or a big photo session.
 
 ## 1.7.0 (2026-10-21)
 

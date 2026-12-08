@@ -81,7 +81,21 @@ func (r *Runner) Check(ctx context.Context) error {
 		return err
 	}
 	r.Log.Info("nightly backup written", "file", name, "bytes", size, "duration", time.Since(start))
+	r.Maintain(ctx)
 	return prune(dir, append(names, name))
+}
+
+// Maintain runs the database's upkeep (db.DB.Maintain): after each nightly backup, while
+// the app is quiet, and on graceful shutdown. Failures are logged, not returned, since
+// nothing depends on it.
+func (r *Runner) Maintain(ctx context.Context) {
+	start := time.Now()
+	truncated, err := r.DB.Maintain(ctx)
+	if err != nil {
+		r.Log.Warn("database maintenance failed", "err", err)
+		return
+	}
+	r.Log.Debug("database maintenance done", "wal_truncated", truncated, "duration", time.Since(start))
 }
 
 // write copies the database with VACUUM INTO, a consistent snapshot even while the
