@@ -3,7 +3,7 @@ import { CalendarCheck, Droplet, Gauge, Pencil, Sun } from "lucide-react";
 import { problemMessage, type Plant } from "../api/client";
 import { Button, ErrorText, useToast } from "../design";
 import { needsMoreLight } from "../light/rules";
-import { applyToast, careGuideLines, hasCareDefaults, LIGHT_LINES, sourceLine, type GuideLine } from "./copy";
+import { applyToast, careGuideLines, hasCareDefaults, moreLightHint, sourceLine, type GuideLine } from "./copy";
 import { useApplySpecies, useSpecies } from "./queries";
 import { SpeciesSheet } from "./SpeciesSheet";
 import styles from "./CareGuide.module.css";
@@ -60,10 +60,10 @@ export function CareGuide({ plant }: { plant: Plant }) {
       ) : (
         <p className={`t-body ${styles.muted}`}>No care details yet. Edit to add them.</p>
       )}
-      {s.light && needsMoreLight(plant.effective_light?.level, s.light) && (
+      {s.light && plant.effective_light && needsMoreLight(plant.effective_light.level, s.light) && (
         <p className={`t-body ${styles.hint}`}>
           <Sun className={styles.icon} size={20} strokeWidth={1.75} aria-hidden="true" />
-          Likely needs more light: {s.scientific_name} prefers {LIGHT_LINES[s.light].toLowerCase()}.
+          {moreLightHint(plant.effective_light.level)}
         </p>
       )}
       <p className={`t-caption ${styles.muted}`}>{sourceLine(s)}</p>
