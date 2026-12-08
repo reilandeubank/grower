@@ -5,7 +5,7 @@ import { skipToSave } from "./helpers";
 test.use(clientIP(4));
 
 // Runs after smoke.spec.ts (which expects a fresh, empty Today), in the same data dir.
-test("the core loop: add a task, do it, undo, snooze, see history", async ({ page }) => {
+test("the core loop: add a task, do it, undo, snooze, see and undo history", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Username").fill(E2E_USER.username);
   await page.getByLabel("Password", { exact: true }).fill(E2E_USER.password);
@@ -64,6 +64,12 @@ test("the core loop: add a task, do it, undo, snooze, see history", async ({ pag
   const history = page.locator("section", { has: page.getByRole("heading", { name: "History" }) });
   await expect(history.getByText(/^Watered/)).toBeVisible();
   await expect(history.getByText(/^Snoozed Water until/)).toBeVisible();
+
+  // Undo the watering from History, after asking: the snooze to tomorrow is what's left.
+  await history.getByRole("button", { name: /^Undo Watered,/ }).click();
+  await history.getByRole("group", { name: /^Undo Watered from/ }).getByRole("button", { name: "Undo" }).click();
+  await expect(history.getByText(/^Watered/)).toBeHidden();
+  await expect(page.getByText("Every 7 days · Tomorrow")).toBeVisible();
 
   // "Open plant" took the sheet's history entry, so Back returns to Today.
   await page.goBack();

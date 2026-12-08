@@ -2,17 +2,18 @@ import { useState } from "react";
 import { CalendarClock, Clock, Plus } from "lucide-react";
 import type { CareTask, Plant } from "../api/client";
 import { BottomSheet, Button, DoneCheck, EmptyState, TaskIcon, taskName } from "../design";
-import { deviceToday, formatDay } from "../lib/dates";
+import { deviceToday } from "../lib/dates";
 import { LoadError } from "../routes/LoadError";
 import { Pending } from "../routes/Pending";
 import { CheckIn } from "../journal/CheckIn";
 import { CheckSoil } from "./CheckSoil";
-import { dryingLine, dueLine, historyLine, lastDoneLine, lastReadingLine, taskIntervalLine } from "./copy";
+import { HistoryRow } from "./HistoryRow";
+import { dryingLine, dueLine, lastDoneLine, lastReadingLine, taskIntervalLine } from "./copy";
 import { useLogEvent, usePlantHistory, usePlantTasks, useToday } from "./queries";
 import { TaskSheet } from "./TaskSheet";
 import styles from "./CareTab.module.css";
 
-/** A plant's care tasks (tap to edit, check to complete) and its care history. */
+/** A plant's care tasks (tap to edit, check to complete) and its care history (with undo). */
 export function CareTab({ plant }: { plant: Plant }) {
   const tasks = usePlantTasks(plant.id);
   const history = usePlantHistory(plant.id);
@@ -116,13 +117,7 @@ export function CareTab({ plant }: { plant: Plant }) {
         ) : (
           <ul className={styles.events}>
             {history.data.map((entry) => (
-              <li key={entry.event.id} className={`t-body ${styles.event}`}>
-                <TaskIcon kind={entry.task_kind} check={entry.event.kind === "checked"} />
-                <span>
-                  {historyLine(entry, today)}
-                  <span className={styles.muted}> · {formatDay(entry.event.local_date, today)}</span>
-                </span>
-              </li>
+              <HistoryRow key={entry.event.id} entry={entry} plantId={plant.id} today={today} />
             ))}
           </ul>
         )}

@@ -5,6 +5,7 @@ Versions follow [semantic versioning](https://semver.org/); every release's data
 
 ## Unreleased
 
+- Undo a care event from a plant's History, not just from the toast right after logging it: each entry has an Undo button that asks first, and the task's schedule is recalculated without it.
 - Home Assistant over MQTT: after watering, a soil-check plant's **Soil moisture** and **Soil reading** show 10 (wet) until the next reading, instead of the dry reading taken before watering.
   Both carry a `level` attribute (Dry, Moist or Wet) for dashboards.
 - Home Assistant over MQTT: soil-check plants get a **Soil reading** number to log a meter reading from Home Assistant, as saving one in the app does, and a **Needs water** sensor that turns on when the latest reading says to water.
