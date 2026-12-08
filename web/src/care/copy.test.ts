@@ -16,6 +16,7 @@ import {
   skipToast,
   snoozeToast,
   taskIntervalLine,
+  undoEventQuestion,
   verdict,
 } from "./copy";
 
@@ -94,6 +95,13 @@ describe("task names and verbs", () => {
         today,
       ),
     ).toBe("Snoozed Water until Oct 17");
+  });
+
+  it("asks before undoing a history entry, naming it and its day", () => {
+    const event = { id: "e1", task_id: "t1", note: "", occurred_at: "", local_date: "2026-10-12", snooze_until: null };
+    expect(
+      undoEventQuestion({ event: { ...event, kind: "done", reading: 2 }, task_kind: "water", task_label: "" }, today),
+    ).toBe("Undo Watered · read 2 Dry from Oct 12? The schedule is recalculated without it.");
   });
 });
 

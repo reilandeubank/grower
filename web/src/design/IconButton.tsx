@@ -1,7 +1,7 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 import styles from "./IconButton.module.css";
 
-export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> {
+export interface IconButtonProps extends Omit<ComponentPropsWithRef<"button">, "aria-label"> {
   /** Required: an icon alone has no accessible name. */
   "aria-label": string;
   icon: ReactNode;

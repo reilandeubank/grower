@@ -92,6 +92,11 @@ export function historyLine({ event, task_kind, task_label }: HistoryEntry, toda
   return read ? `${doneVerb(task_kind, task_label)} · read ${read}` : doneVerb(task_kind, task_label);
 }
 
+/** "Undo Watered · read 2 Dry from Nov 15? The schedule is recalculated without it." */
+export function undoEventQuestion(entry: HistoryEntry, today: string): string {
+  return `Undo ${historyLine(entry, today)} from ${formatDay(entry.event.local_date, today)}? The schedule is recalculated without it.`;
+}
+
 // Moisture checks (docs/architecture.md).
 
 /** "6 · Moist". */

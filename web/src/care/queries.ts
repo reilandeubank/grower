@@ -72,6 +72,21 @@ export function useDeleteTask(plantId: string) {
   });
 }
 
+/** Voids an event. 404 means it's already undone or deleted, which is what Undo wanted anyway. */
+async function voidEvent(eventId: string): Promise<void> {
+  const { response, error } = await api.DELETE("/events/{id}", { params: { path: { id: eventId } } });
+  if (!response.ok && response.status !== 404) throw new ApiError(response.status, error);
+}
+
+/** Undoes a logged event from History; the task's schedule is recalculated without it. */
+export function useUndoEvent(plantId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, string>({
+    mutationFn: voidEvent,
+    onSuccess: () => refreshCare(queryClient, plantId),
+  });
+}
+
 export interface LogEventVars {
   task: CareTask;
   plantName: string;
@@ -114,9 +129,7 @@ export function useLogEvent() {
   // A plain function rather than a mutation: the toast can outlive the screen that showed it.
   const undo = async (eventId: string, plantId: string) => {
     try {
-      const { response } = await api.DELETE("/events/{id}", { params: { path: { id: eventId } } });
-      // 404: already undone or deleted, which is what Undo wanted anyway.
-      if (!response.ok && response.status !== 404) throw new Error(String(response.status));
+      await voidEvent(eventId);
     } catch {
       toast({ message: "Couldn't undo that. Try again in a moment." });
     }
