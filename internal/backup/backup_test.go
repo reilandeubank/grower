@@ -1,12 +1,14 @@
 package backup
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,6 +102,75 @@ func TestBackupSchedule(t *testing.T) {
 	// The day is the configured zone's: 04:00 UTC on May 3 is still May 2 in Chicago.
 	now = time.Date(2026, 5, 3, 4, 0, 0, 0, time.UTC)
 	check("May 2 in Chicago", "grower-2026-05-01.db", "grower-2026-05-02.db")
+}
+
+// walSize is the bytes in the database's write-ahead log.
+func walSize(t *testing.T, d *db.DB) int64 {
+	t.Helper()
+	fi, err := os.Stat(d.Path + "-wal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fi.Size()
+}
+
+func addLocations(t *testing.T, d *db.DB, n int, now time.Time) {
+	t.Helper()
+	stamp := db.FormatTime(now)
+	for i := range n {
+		params := dbgen.CreateLocationParams{ID: db.NewID(), Name: fmt.Sprintf("Shelf %d", i), CreatedAt: stamp, UpdatedAt: stamp}
+		if err := d.Writer().CreateLocation(context.Background(), params); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestBackupThenMaintenance(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 5, 1, 9, 0, 0, 0, chicago)
+	r := newRunner(t, &now)
+	if err := r.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// Writes during the day grow the WAL; a check that makes no backup leaves it alone.
+	addLocations(t, r.DB, 50, now)
+	before := walSize(t, r.DB)
+	if before == 0 {
+		t.Fatal("WAL is empty after writes")
+	}
+	if err := r.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := walSize(t, r.DB); got != before {
+		t.Errorf("WAL after a check with no backup = %d bytes, want %d", got, before)
+	}
+
+	// The next night's backup is followed by maintenance, which empties the WAL.
+	now = time.Date(2026, 5, 2, 3, 0, 0, 0, chicago)
+	if err := r.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.names(t); !slices.Equal(got, []string{"grower-2026-05-01.db", "grower-2026-05-02.db"}) {
+		t.Fatalf("backups = %v", got)
+	}
+	if got := walSize(t, r.DB); got != 0 {
+		t.Errorf("WAL after the nightly backup = %d bytes, want 0", got)
+	}
+}
+
+func TestMaintenanceFailureIsNotFatal(t *testing.T) {
+	now := time.Date(2026, 5, 1, 9, 0, 0, 0, chicago)
+	r := newRunner(t, &now)
+	var logs bytes.Buffer
+	r.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	if err := r.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r.Maintain(context.Background())
+	if !strings.Contains(logs.String(), "database maintenance failed") {
+		t.Errorf("logs = %q", logs.String())
+	}
 }
 
 func TestBackupKeepsNewest14(t *testing.T) {

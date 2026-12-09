@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -102,5 +103,37 @@ func TestRefusesNewerSchema(t *testing.T) {
 	err = d.Migrate(ctx)
 	if err == nil || !strings.Contains(err.Error(), "newer than this binary") {
 		t.Fatalf("want newer-schema error, got %v", err)
+	}
+}
+
+func TestMaintainEmptiesTheWAL(t *testing.T) {
+	d := dbtest.Open(t)
+	ctx := context.Background()
+	if _, err := d.Write.ExecContext(ctx, "CREATE TABLE filler (v TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	for range 50 {
+		if _, err := d.Write.ExecContext(ctx, "INSERT INTO filler (v) VALUES (?)", strings.Repeat("x", 1000)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wal := d.Path + "-wal"
+	if fi, err := os.Stat(wal); err != nil || fi.Size() == 0 {
+		t.Fatalf("WAL before maintenance: %v, %v", fi, err)
+	}
+
+	truncated, err := d.Maintain(ctx)
+	if err != nil || !truncated {
+		t.Fatalf("Maintain = %v, %v", truncated, err)
+	}
+	if fi, err := os.Stat(wal); err != nil {
+		t.Fatal(err)
+	} else if fi.Size() != 0 {
+		t.Errorf("WAL after maintenance = %d bytes, want 0", fi.Size())
+	}
+	// The data is all still there, now in the main file.
+	var n int
+	if err := d.Read.QueryRowContext(ctx, "SELECT count(*) FROM filler").Scan(&n); err != nil || n != 50 {
+		t.Errorf("rows = %d, %v", n, err)
 	}
 }

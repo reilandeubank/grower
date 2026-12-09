@@ -22,6 +22,10 @@ import (
 	"github.com/reilandeubank/grower/web"
 )
 
+// maintainTimeout bounds the database upkeep on shutdown, so a stuck checkpoint can't
+// hold up a container stop.
+const maintainTimeout = 5 * time.Second
+
 func cmdServe(args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	if err := flags.Parse(args); err != nil {
@@ -83,6 +87,10 @@ func cmdServe(args []string) error {
 	defer func() {
 		stop()
 		runners.Wait()
+		// ctx is cancelled by now; upkeep gets its own short deadline.
+		upkeep, cancel := context.WithTimeout(context.Background(), maintainTimeout)
+		defer cancel()
+		backups.Maintain(upkeep)
 	}()
 
 	lookup := speciesLookup(cfg)
