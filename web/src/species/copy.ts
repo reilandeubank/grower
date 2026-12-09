@@ -35,9 +35,15 @@ export function careGuideLines(s: Pick<Species, "water_interval_days" | "light" 
   if (days !== null) {
     lines.push({ kind: "water", text: days === 1 ? "Water about every day" : `Water about every ${days} days` });
   }
-  if (s.light !== null) lines.push({ kind: "light", text: LIGHT_LINES[s.light] });
+  // "Prefers": the species' light, not the plant's, which the plant header shows.
+  if (s.light !== null) lines.push({ kind: "light", text: `Prefers ${LIGHT_LINES[s.light].toLowerCase()}` });
   if (s.water_at !== null) lines.push({ kind: "waterAt", text: `Water at ${readingLine(s.water_at)}` });
   return lines;
+}
+
+/** The hint under a guide that prefers more light: "Gets low light here, so it likely needs more." */
+export function moreLightHint(plantLevel: LightLevel): string {
+  return `Gets ${LIGHT_LINES[plantLevel].toLowerCase()} here, so it likely needs more.`;
 }
 
 /** "Added by you", "Edited by you" or "From Perenual". */

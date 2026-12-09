@@ -38,7 +38,7 @@ describe("Care guide", () => {
     expect(within(guide).getByText("Monstera deliciosa")).toBeTruthy();
     expect(within(guide).getByText("· Swiss cheese plant")).toBeTruthy();
     expect(within(guide).getByText("Water about every 7 days")).toBeTruthy();
-    expect(within(guide).getByText("Bright, indirect light")).toBeTruthy();
+    expect(within(guide).getByText("Prefers bright, indirect light")).toBeTruthy();
     expect(within(guide).getByText("Water at 3 · Dry")).toBeTruthy();
     expect(within(guide).getByText("From Perenual")).toBeTruthy();
   });
@@ -100,14 +100,13 @@ describe("Care guide", () => {
   it("says the plant likely needs more light two steps below the species", async () => {
     setup({ plant: { ...plant, effective_light: { level: "low", source: "windows" } } });
     const guide = await card();
-    expect(
-      within(guide).getByText("Likely needs more light: Monstera deliciosa prefers bright, indirect light."),
-    ).toBeTruthy();
+    expect(within(guide).getByText("Prefers bright, indirect light")).toBeTruthy();
+    expect(within(guide).getByText("Gets low light here, so it likely needs more.")).toBeTruthy();
   });
 
   it("says nothing about light one step below", async () => {
     setup({ plant: { ...plant, effective_light: { level: "medium", source: "windows" } } });
     const guide = await card();
-    expect(within(guide).queryByText(/Likely needs more light/)).toBeNull();
+    expect(within(guide).queryByText(/likely needs more/)).toBeNull();
   });
 });
