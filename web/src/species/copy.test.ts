@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyToast, careGuideLines, hasCareDefaults, lookupNotes, sourceLine } from "./copy";
+import { applyToast, careGuideLines, hasCareDefaults, lookupNotes, moreLightHint, sourceLine } from "./copy";
 import { monstera, waterTask } from "./fixtures";
 
 const none = { water_interval_days: null, light: null, water_at: null };
@@ -8,15 +8,20 @@ describe("care guide copy", () => {
   it("says only what the species knows", () => {
     expect(careGuideLines(monstera).map((l) => l.text)).toEqual([
       "Water about every 7 days",
-      "Bright, indirect light",
+      "Prefers bright, indirect light",
       "Water at 3 · Dry",
     ]);
     expect(careGuideLines(none)).toEqual([]);
     expect(careGuideLines({ ...none, water_interval_days: 1 }).map((l) => l.text)).toEqual(["Water about every day"]);
     expect(careGuideLines({ ...none, light: "direct", water_at: 5 }).map((l) => l.text)).toEqual([
-      "Direct sun",
+      "Prefers direct sun",
       "Water at 5 · Moist",
     ]);
+  });
+
+  it("says what light the plant gets when it likely needs more", () => {
+    expect(moreLightHint("low")).toBe("Gets low light here, so it likely needs more.");
+    expect(moreLightHint("medium")).toBe("Gets medium light here, so it likely needs more.");
   });
 
   it("names where the species came from", () => {
