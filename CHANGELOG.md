@@ -5,6 +5,9 @@ Versions follow [semantic versioning](https://semver.org/); every release's data
 
 ## Unreleased
 
+- Fix: a soil-check plant with fewer than 3 drying cycles no longer follows one odd cycle, such as a watering logged twice on consecutive days, which could schedule the next check for the day after watering.
+  The watering interval fills in for the cycles not seen yet.
+
 - The care guide's light line now reads as the species' preference ("Prefers bright, indirect light"), and the hint under it says what light the plant gets ("Gets low light here, so it likely needs more."), so the two no longer seem to contradict each other.
 - Undo a care event from a plant's History, not just from the toast right after logging it: each entry has an Undo button that asks first, and the task's schedule is recalculated without it.
 - Home Assistant over MQTT: after watering, a soil-check plant's **Soil moisture** and **Soil reading** show 10 (wet) until the next reading, instead of the dry reading taken before watering.
