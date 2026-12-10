@@ -13,9 +13,10 @@ const (
 )
 
 // DryingDays is how many days the soil takes to dry out after watering, learned from the
-// event log (docs/architecture.md): the median of the last three observed cycles, the lower one for
-// an even count. ok is false for a task without soil checks, or until a cycle has been
-// observed. events are the task's non-voided events in insertion order.
+// event log (docs/architecture.md): the median of the last three observed cycles, with
+// IntervalDays standing in for each one not yet observed, so one odd cycle can't set the
+// schedule on its own. ok is false for a task without soil checks, or until a cycle has
+// been observed. events are the task's non-voided events in insertion order.
 func DryingDays(t Task, events []Event) (days int, ok bool) {
 	if !t.MoistureCheck {
 		return 0, false
@@ -28,9 +29,12 @@ func dryingDays(t Task, sorted []Event) (int, bool) {
 	if len(observed) == 0 {
 		return 0, false
 	}
-	recent := observed[max(0, len(observed)-recentCycles):]
+	recent := slices.Clone(observed[max(0, len(observed)-recentCycles):])
+	for len(recent) < recentCycles {
+		recent = append(recent, t.IntervalDays) // the first estimate, until observed
+	}
 	slices.Sort(recent)
-	return recent[(len(recent)-1)/2], true
+	return recent[recentCycles/2], true
 }
 
 // HasRecentCycles reports whether events, the latest part of a task's log, hold every cycle

@@ -120,7 +120,8 @@ Learned drying time (`drying_days`):
 1. Each watering (`done`) on date W starts a cycle.
 2. The cycle's observation is the first reading ≤ `water_at` after W (from a `checked` or the next `done`), otherwise the next `done`'s date.
 3. D = observation − W; values under 1 are discarded.
-   `drying_days` is the median of the last 3 (lower median for even counts), or null.
+   `drying_days` is the median of the last 3 cycles, with `interval_days` filling in for any of the 3 not yet observed, or null before the first cycle.
+   So one odd cycle never sets it alone.
 4. `learned` = `drying_days` if known, else `interval_days`.
 
 Next check (voids, ordering, snooze and pause as above):

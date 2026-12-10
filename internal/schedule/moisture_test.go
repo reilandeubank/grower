@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"math/rand/v2"
+	"slices"
 	"testing"
 )
 
@@ -15,44 +16,78 @@ func soilCheck() Task {
 	return Task{IntervalDays: 7, StartOn: d("2026-05-01"), Kind: "water", MoistureCheck: true, WaterAt: 3}
 }
 
-func TestDryingDays(t *testing.T) {
+func TestObservedCycles(t *testing.T) {
 	tests := []struct {
 		name   string
 		events []Event
-		want   int // 0 = none learned
+		want   []int
 	}{
-		{"no events", nil, 0},
-		{"one watering, no observation yet", []Event{done("2026-05-01")}, 0},
-		{"moist check is not an observation", []Event{done("2026-05-01"), checked("2026-05-04", 6)}, 0},
-		{"one cycle: days to the dry check", []Event{done("2026-05-01"), checked("2026-05-04", 6), checked("2026-05-06", 3)}, 5},
-		{"only the first dry check counts", []Event{done("2026-05-01"), checked("2026-05-06", 2), checked("2026-05-08", 1)}, 5},
-		{"a done without a reading closes the cycle", []Event{done("2026-05-01"), done("2026-05-07")}, 6},
-		{"a done with a moist reading still closes it at its date", []Event{done("2026-05-01"), watered("2026-05-07", 5)}, 6},
-		{"a done's dry reading is the observation", []Event{done("2026-05-01"), checked("2026-05-04", 6), watered("2026-05-08", 2)}, 7},
-		{"the dry check comes before the next done", []Event{done("2026-05-01"), checked("2026-05-06", 3), done("2026-05-09")}, 5},
-		{"a check before any watering is ignored", []Event{checked("2026-04-28", 2), done("2026-05-01")}, 0},
-		{"same-day dry check is ignored", []Event{done("2026-05-01"), checked("2026-05-01", 2)}, 0},
-		{"two dones the same day give no observation", []Event{done("2026-05-01"), done("2026-05-01")}, 0},
-		{"skips and snoozes don't end a cycle", []Event{done("2026-05-01"), skipped("2026-05-05"), snoozed("2026-05-05", "2026-05-07"), checked("2026-05-08", 3)}, 7},
-		{"water_at is the threshold", []Event{done("2026-05-01"), checked("2026-05-05", 4), checked("2026-05-07", 3)}, 6},
-		{"median of 3", []Event{done("2026-05-01"), done("2026-05-09"), done("2026-05-13"), done("2026-05-19")}, 6},
-		{"median of 2 is the lower", []Event{done("2026-05-01"), done("2026-05-09"), done("2026-05-13")}, 4},
-		// 1, 6, 7, 8 days: the last three give 7; all four would give 6.
-		{"only the last 3 count", []Event{done("2026-04-01"), done("2026-04-02"), done("2026-04-08"), done("2026-04-15"), done("2026-04-23")}, 7},
-		{"backdated input is sorted", []Event{checked("2026-05-06", 3), done("2026-05-01")}, 5},
+		{"no events", nil, nil},
+		{"one watering, no observation yet", []Event{done("2026-05-01")}, nil},
+		{"moist check is not an observation", []Event{done("2026-05-01"), checked("2026-05-04", 6)}, nil},
+		{"one cycle: days to the dry check", []Event{done("2026-05-01"), checked("2026-05-04", 6), checked("2026-05-06", 3)}, []int{5}},
+		{"only the first dry check counts", []Event{done("2026-05-01"), checked("2026-05-06", 2), checked("2026-05-08", 1)}, []int{5}},
+		{"a done without a reading closes the cycle", []Event{done("2026-05-01"), done("2026-05-07")}, []int{6}},
+		{"a done with a moist reading still closes it at its date", []Event{done("2026-05-01"), watered("2026-05-07", 5)}, []int{6}},
+		{"a done's dry reading is the observation", []Event{done("2026-05-01"), checked("2026-05-04", 6), watered("2026-05-08", 2)}, []int{7}},
+		{"the dry check comes before the next done", []Event{done("2026-05-01"), checked("2026-05-06", 3), done("2026-05-09")}, []int{5}},
+		{"a check before any watering is ignored", []Event{checked("2026-04-28", 2), done("2026-05-01")}, nil},
+		{"same-day dry check is ignored", []Event{done("2026-05-01"), checked("2026-05-01", 2)}, nil},
+		{"two dones the same day give no observation", []Event{done("2026-05-01"), done("2026-05-01")}, nil},
+		{"skips and snoozes don't end a cycle", []Event{done("2026-05-01"), skipped("2026-05-05"), snoozed("2026-05-05", "2026-05-07"), checked("2026-05-08", 3)}, []int{7}},
+		{"water_at is the threshold", []Event{done("2026-05-01"), checked("2026-05-05", 4), checked("2026-05-07", 3)}, []int{6}},
+		{"oldest first", []Event{done("2026-05-01"), done("2026-05-09"), done("2026-05-13")}, []int{8, 4}},
+		{"backdated input is sorted", []Event{checked("2026-05-06", 3), done("2026-05-01")}, []int{5}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := DryingDays(soilCheck(), tt.events)
-			if ok != (tt.want != 0) || got != tt.want {
-				t.Errorf("DryingDays = %d, %v; want %d", got, ok, tt.want)
+			task := soilCheck()
+			if got := observedCycles(task, sortEvents(task, tt.events)); !slices.Equal(got, tt.want) {
+				t.Errorf("observedCycles = %v, want %v", got, tt.want)
 			}
 		})
 	}
 	waterAt5 := soilCheck()
 	waterAt5.WaterAt = 5
-	if got, _ := DryingDays(waterAt5, []Event{done("2026-05-01"), checked("2026-05-05", 4)}); got != 4 {
-		t.Errorf("water_at 5: DryingDays = %d, want 4", got)
+	if got := observedCycles(waterAt5, []Event{done("2026-05-01"), checked("2026-05-05", 4)}); !slices.Equal(got, []int{4}) {
+		t.Errorf("water_at 5: observedCycles = %v, want [4]", got)
+	}
+}
+
+func TestDryingDays(t *testing.T) {
+	tests := []struct {
+		name   string
+		task   Task
+		events []Event
+		want   int // 0 = none learned
+	}{
+		{"no events", soilCheck(), nil, 0},
+		{"no cycle observed yet", soilCheck(), []Event{done("2026-05-01"), checked("2026-05-04", 6)}, 0},
+		// The interval (7) stands in for the two cycles not yet seen: median of 5, 7, 7.
+		{"one short cycle: still the interval", soilCheck(), []Event{done("2026-05-01"), done("2026-05-06")}, 7},
+		{"one long cycle: still the interval", soilCheck(), []Event{done("2026-05-01"), done("2026-05-21")}, 7},
+		// Median of 9, 12 and the interval 7.
+		{"two long cycles", soilCheck(), []Event{done("2026-05-01"), done("2026-05-10"), done("2026-05-22")}, 9},
+		// Median of 2, 3 and the interval 7.
+		{"two short cycles", soilCheck(), []Event{done("2026-05-01"), done("2026-05-03"), done("2026-05-06")}, 3},
+		// Issue #54: a duplicate watering the next day, then a real 20-day cycle. Median of
+		// 1, 20 and the interval 7, not the 1 day a lower median of two gave.
+		{"one short and one long cycle: the interval", soilCheck(), []Event{watered("2026-10-25", 2), watered("2026-10-26", 2), watered("2026-11-15", 2)}, 7},
+		{"a long interval stands in the same way", Task{IntervalDays: 30, StartOn: d("2026-05-01"), Kind: "water", MoistureCheck: true, WaterAt: 3},
+			[]Event{done("2026-05-01"), done("2026-05-11"), done("2026-05-23")}, 12},
+		{"median of 3 observed", soilCheck(), []Event{done("2026-05-01"), done("2026-05-09"), done("2026-05-13"), done("2026-05-19")}, 6},
+		// 1, 6, 7, 8 days: the last three give 7; all four would give 6.
+		{"only the last 3 count", soilCheck(), []Event{done("2026-04-01"), done("2026-04-02"), done("2026-04-08"), done("2026-04-15"), done("2026-04-23")}, 7},
+		// 1, 1, 30 days: with three observed the interval no longer stands in.
+		{"three observed: no interval", soilCheck(), []Event{done("2026-04-01"), done("2026-04-02"), done("2026-04-03"), done("2026-05-03")}, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := DryingDays(tt.task, tt.events)
+			if ok != (tt.want != 0) || got != tt.want {
+				t.Errorf("DryingDays = %d, %v; want %d", got, ok, tt.want)
+			}
+		})
 	}
 	plain := soilCheck()
 	plain.MoistureCheck = false
@@ -93,8 +128,13 @@ func TestNextCheck(t *testing.T) {
 		{"done: + interval when nothing learned", soilCheck(), []Event{done("2026-05-01")}, "2026-05-08"},
 		{"skip counts like done", soilCheck(), []Event{skipped("2026-05-02")}, "2026-05-09"},
 		{"skip after a check", soilCheck(), []Event{done("2026-05-01"), checked("2026-05-04", 6), skipped("2026-05-05")}, "2026-05-12"},
-		{"done: + learned drying days", soilCheck(), []Event{done("2026-05-01"), checked("2026-05-06", 3), done("2026-05-06")}, "2026-05-11"},
-		{"watered after a dry reading: learned from it", soilCheck(), []Event{done("2026-05-01"), checked("2026-05-04", 6), watered("2026-05-05", 2)}, "2026-05-09"},
+		// Cycles of 5 and 4 days with the interval 7: 5.
+		{"done: + learned drying days", soilCheck(), []Event{done("2026-05-01"), checked("2026-05-06", 3), done("2026-05-06"), checked("2026-05-10", 3), done("2026-05-10")}, "2026-05-15"},
+		// Cycles of 5 and 4 days, each ended by the watering's own dry reading.
+		{"watered after a dry reading: learned from it", soilCheck(), []Event{done("2026-04-26"), watered("2026-05-01", 2), checked("2026-05-04", 6), watered("2026-05-05", 2)}, "2026-05-10"},
+		{"one cycle: + interval", soilCheck(), []Event{done("2026-05-01"), checked("2026-05-06", 3), done("2026-05-06")}, "2026-05-13"},
+		// Issue #54: cycles of 1 and 20 days don't put the check the day after watering.
+		{"one short cycle doesn't make it next day", soilCheck(), []Event{watered("2026-10-25", 2), watered("2026-10-26", 2), watered("2026-11-15", 2)}, "2026-11-22"},
 
 		{"dry check not watered: tomorrow", soilCheck(), []Event{done("2026-05-01"), checked("2026-05-06", 2)}, "2026-05-07"},
 		{"reading at water_at is dry", soilCheck(), []Event{done("2026-05-01"), checked("2026-05-06", 3)}, "2026-05-07"},
@@ -162,8 +202,9 @@ func TestCurrentIntervalLearned(t *testing.T) {
 	if got := CurrentInterval(task, nil, d("2026-01-15"), North); got != 7 {
 		t.Errorf("nothing learned: %d, want interval_days", got)
 	}
-	if got := CurrentInterval(task, []Event{done("2026-01-01"), checked("2026-01-05", 3)}, d("2026-01-15"), North); got != 4 {
-		t.Errorf("learned: %d, want 4", got)
+	// Cycles of 4 and 5 days with the interval 7: 5.
+	if got := CurrentInterval(task, []Event{done("2026-01-01"), checked("2026-01-05", 3), done("2026-01-05"), done("2026-01-10")}, d("2026-01-15"), North); got != 5 {
+		t.Errorf("learned: %d, want 5", got)
 	}
 }
 

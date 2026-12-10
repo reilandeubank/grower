@@ -8,7 +8,7 @@ import (
 )
 
 // TestMoistureCheckLoop: a soil-check task is due when to check; readings move the next
-// check, and a watering after a dry reading teaches it how long the soil takes to dry.
+// check, and waterings after dry readings teach it how long the soil takes to dry.
 func TestMoistureCheckLoop(t *testing.T) {
 	e := newEnv(t, envOptions{}) // 2026-05-01 in Chicago
 	c := e.loginCookie()
@@ -59,13 +59,15 @@ func TestMoistureCheckLoop(t *testing.T) {
 	if s := summary(e.today(c).Due); s != "Ficus/water:0" {
 		t.Errorf("today on the check date: due %q", s)
 	}
+	// One 6-day cycle: interval_days still stands in for the two not seen yet (median of
+	// 6, 7, 7), so one odd cycle can't set the schedule.
 	watered := e.logEvent(c, task.Id, `{"kind":"done","reading":2}`)
-	check("watered when dry", watered.Task, "2026-05-13", 6, 2)
-	if watered.Task.CurrentIntervalDays != 6 || watered.Task.LastDone.String() != "2026-05-07" ||
+	check("watered when dry", watered.Task, "2026-05-14", 7, 2)
+	if watered.Task.CurrentIntervalDays != 7 || watered.Task.LastDone.String() != "2026-05-07" ||
 		watered.Event.Reading == nil || *watered.Event.Reading != 2 {
 		t.Errorf("after watering = %+v", watered)
 	}
-	if s := summary(e.today(c).Upcoming); s != "Ficus/water:-6" {
+	if s := summary(e.today(c).Upcoming); s != "Ficus/water:-7" {
 		t.Errorf("today after watering: upcoming %q", s)
 	}
 
@@ -80,10 +82,10 @@ func TestMoistureCheckLoop(t *testing.T) {
 		t.Errorf("history = %+v", history.Items)
 	}
 
-	// Dry again after 5 days: learned from both cycles (lower median of 6 and 5); not
-	// watered yet, so check again tomorrow.
+	// Dry again after 5 days: learned from both cycles (median of 6, 5 and the interval
+	// 7); not watered yet, so check again tomorrow.
 	e.clock.t = e.clock.t.AddDate(0, 0, 5)
-	check("dry, not watered", e.logEvent(c, task.Id, `{"kind":"checked","reading":3}`).Task, "2026-05-13", 5, 3)
+	check("dry, not watered", e.logEvent(c, task.Id, `{"kind":"checked","reading":3}`).Task, "2026-05-13", 6, 3)
 }
 
 func TestMoistureValidation(t *testing.T) {
