@@ -64,6 +64,9 @@ export type Measurement = components["schemas"]["Measurement"];
 export type MeasurementInput = components["schemas"]["MeasurementInput"];
 export type IdentifyCandidate = components["schemas"]["IdentifyCandidate"];
 export type IdentifyRequest = components["schemas"]["IdentifyRequest"];
+export type Vacation = components["schemas"]["Vacation"];
+export type VacationInput = components["schemas"]["VacationInput"];
+export type VacationReturn = components["schemas"]["VacationReturn"];
 
 /** Unwraps an openapi-fetch result, throwing an ApiError for anything but a body-bearing success. */
 export function unwrap<T>({ data, error, response }: { data?: T; error?: Problem; response: Response }): T {

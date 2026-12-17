@@ -117,6 +117,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vacation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The household's trip, if one is set.
+         * @description One trip at a time for the whole household (docs/architecture.md, "Vacation mode").
+         *     While it lasts, the daily reminder pauses for everyone who hasn't turned on
+         *     vacation_reminders. Its status uses today in the user's time zone.
+         */
+        get: operations["getVacation"];
+        /** Set the household's trip, replacing any other. */
+        put: operations["setVacation"];
+        post?: never;
+        /** Cancel the trip without logging any care. */
+        delete: operations["deleteVacation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vacation/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say how the plants were looked after, log that care, and end the trip.
+         * @description Allowed once the trip has started. `on_schedule` logs each task as done on the days
+         *     it fell due from the first day of the trip until the day before today or the last
+         *     day, whichever is earlier, assuming each was done on time (check-ins excepted).
+         *     `watered_on` logs every water task done on `date`, unless it was already done or
+         *     skipped on or after it. `nothing` logs nothing. Logged events carry the note
+         *     "Logged after vacation" and can be undone one by one.
+         */
+        post: operations["returnFromVacation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storage": {
         parameters: {
             query?: never;
@@ -743,6 +792,48 @@ export interface components {
              * @example 17:30
              */
             later_time: string;
+            /** @description Keep sending this user the daily reminder while the household is on vacation. Always in responses; an update without it keeps the current value. */
+            vacation_reminders?: boolean;
+        };
+        VacationInput: {
+            /**
+             * Format: date
+             * @description The first day away.
+             */
+            starts_on: string;
+            /**
+             * Format: date
+             * @description The last day away, on or after starts_on, at most 90 days later.
+             */
+            ends_on: string;
+        };
+        Vacation: {
+            /** Format: date */
+            starts_on: string;
+            /** Format: date */
+            ends_on: string;
+            /**
+             * @description upcoming: before starts_on. away: from starts_on through ends_on. back: after
+             *     ends_on, until someone says how the plants were looked after.
+             * @enum {string}
+             */
+            status: "upcoming" | "away" | "back";
+        };
+        VacationState: {
+            vacation: components["schemas"]["Vacation"] | null;
+        };
+        VacationReturn: {
+            /** @enum {string} */
+            choice: "on_schedule" | "watered_on" | "nothing";
+            /**
+             * Format: date
+             * @description Required for watered_on, and not allowed otherwise. No later than today, and no more than 30 days before the trip began.
+             */
+            date?: string;
+        };
+        VacationReturned: {
+            /** @description How many care events were logged. */
+            logged: number;
         };
         RemindLater: {
             /**
@@ -1530,6 +1621,100 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+        };
+    };
+    getVacation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The trip, or null. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacationState"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    setVacation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VacationInput"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vacation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    deleteVacation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled (also returned when there was none). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    returnFromVacation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VacationReturn"];
+            };
+        };
+        responses: {
+            /** @description The trip is over and its care logged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacationReturned"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     getStorage: {

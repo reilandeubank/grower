@@ -13,6 +13,7 @@ import { PasswordSheet } from "../settings/PasswordSheet";
 import { useUpdateSettings } from "../settings/queries";
 import { TimeZoneSheet } from "../settings/TimeZoneSheet";
 import { zoneLabel } from "../settings/timeZones";
+import { VacationSection } from "../vacation/VacationSection";
 import styles from "./Settings.module.css";
 
 const icon = (Icon: typeof Sun) => <Icon size={16} strokeWidth={1.75} aria-hidden="true" />;
@@ -66,6 +67,10 @@ export function Settings() {
 
         <Section id="settings-notifications" title="Notifications">
           <NotificationsSection />
+        </Section>
+
+        <Section id="settings-vacation" title="Vacation">
+          <VacationSection />
         </Section>
 
         <Section id="settings-integrations" title="Integrations">

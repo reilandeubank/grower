@@ -5,6 +5,10 @@ Versions follow [semantic versioning](https://semver.org/); every release's data
 
 ## Unreleased
 
+- Vacation mode: plan a trip in Settings → Vacation, and daily reminders pause for everyone while you're away.
+  Anyone can keep theirs with **Keep my reminders during a trip**.
+  When you're back, Today asks how the plants were looked after and logs it: cared for on schedule, watered everything once on a day you pick, or nothing was done.
+
 - Fix: a soil-check plant with fewer than 3 drying cycles no longer follows one odd cycle, such as a watering logged twice on consecutive days, which could schedule the next check for the day after watering.
   The watering interval fills in for the cycles not seen yet.
 

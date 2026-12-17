@@ -141,6 +141,83 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
+  /vacation:
+    get:
+      operationId: getVacation
+      summary: The household's trip, if one is set.
+      description: |
+        One trip at a time for the whole household (docs/architecture.md, "Vacation mode").
+        While it lasts, the daily reminder pauses for everyone who hasn't turned on
+        vacation_reminders. Its status uses today in the user's time zone.
+      responses:
+        "200":
+          description: The trip, or null.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VacationState"
+        "401":
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setVacation
+      summary: Set the household's trip, replacing any other.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VacationInput"
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vacation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteVacation
+      summary: Cancel the trip without logging any care.
+      responses:
+        "204":
+          description: Cancelled (also returned when there was none).
+        "401":
+          $ref: "#/components/responses/Problem"
+  /vacation/return:
+    post:
+      operationId: returnFromVacation
+      summary: Say how the plants were looked after, log that care, and end the trip.
+      description: |
+        Allowed once the trip has started. `on_schedule` logs each task as done on the days
+        it fell due from the first day of the trip until the day before today or the last
+        day, whichever is earlier, assuming each was done on time (check-ins excepted).
+        `watered_on` logs every water task done on `date`, unless it was already done or
+        skipped on or after it. `nothing` logs nothing. Logged events carry the note
+        "Logged after vacation" and can be undone one by one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VacationReturn"
+      responses:
+        "200":
+          description: The trip is over and its care logged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VacationReturned"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
   /storage:
     get:
       operationId: getStorage
@@ -1117,6 +1194,65 @@ components:
             before this time offers a "Remind me at" action. An update without it keeps
             the current value.
           example: "17:30"
+        vacation_reminders:
+          type: boolean
+          description: >-
+            Keep sending this user the daily reminder while the household is on vacation.
+            Always in responses; an update without it keeps the current value.
+    VacationInput:
+      type: object
+      required: [starts_on, ends_on]
+      properties:
+        starts_on:
+          type: string
+          format: date
+          description: The first day away.
+        ends_on:
+          type: string
+          format: date
+          description: The last day away, on or after starts_on, at most 90 days later.
+    Vacation:
+      type: object
+      required: [starts_on, ends_on, status]
+      properties:
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [upcoming, away, back]
+          description: |
+            upcoming: before starts_on. away: from starts_on through ends_on. back: after
+            ends_on, until someone says how the plants were looked after.
+    VacationState:
+      type: object
+      required: [vacation]
+      properties:
+        vacation:
+          allOf:
+            - $ref: "#/components/schemas/Vacation"
+          nullable: true
+    VacationReturn:
+      type: object
+      required: [choice]
+      properties:
+        choice:
+          type: string
+          enum: [on_schedule, watered_on, nothing]
+        date:
+          type: string
+          format: date
+          description: Required for watered_on, and not allowed otherwise. No later than today, and no more than 30 days before the trip began.
+    VacationReturned:
+      type: object
+      required: [logged]
+      properties:
+        logged:
+          type: integer
+          description: How many care events were logged.
     RemindLater:
       type: object
       required: [date]
