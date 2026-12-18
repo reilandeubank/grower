@@ -365,27 +365,6 @@ func (e TaskKind) Valid() bool {
 	}
 }
 
-// Defines values for VacationStatus.
-const (
-	Away     VacationStatus = "away"
-	Back     VacationStatus = "back"
-	Upcoming VacationStatus = "upcoming"
-)
-
-// Valid indicates whether the value is a known member of the VacationStatus enum.
-func (e VacationStatus) Valid() bool {
-	switch e {
-	case Away:
-		return true
-	case Back:
-		return true
-	case Upcoming:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for VacationReturnChoice.
 const (
 	Nothing    VacationReturnChoice = "nothing"
@@ -1170,21 +1149,7 @@ type User struct {
 
 // Vacation defines model for Vacation.
 type Vacation struct {
-	EndsOn   openapi_types.Date `json:"ends_on"`
-	StartsOn openapi_types.Date `json:"starts_on"`
-
-	// Status upcoming: before starts_on. away: from starts_on through ends_on. back: after
-	// ends_on, until someone says how the plants were looked after.
-	Status VacationStatus `json:"status"`
-}
-
-// VacationStatus upcoming: before starts_on. away: from starts_on through ends_on. back: after
-// ends_on, until someone says how the plants were looked after.
-type VacationStatus string
-
-// VacationInput defines model for VacationInput.
-type VacationInput struct {
-	// EndsOn The last day away, on or after starts_on, at most 90 days later.
+	// EndsOn The last day away, on or after starts_on.
 	EndsOn openapi_types.Date `json:"ends_on"`
 
 	// StartsOn The first day away.
@@ -1195,18 +1160,12 @@ type VacationInput struct {
 type VacationReturn struct {
 	Choice VacationReturnChoice `json:"choice"`
 
-	// Date Required for watered_on, and not allowed otherwise. No later than today, and no more than 30 days before the trip began.
+	// Date The day everything was watered; required for watered_on, and no later than today.
 	Date *openapi_types.Date `json:"date,omitempty"`
 }
 
 // VacationReturnChoice defines model for VacationReturn.Choice.
 type VacationReturnChoice string
-
-// VacationReturned defines model for VacationReturned.
-type VacationReturned struct {
-	// Logged How many care events were logged.
-	Logged int `json:"logged"`
-}
 
 // VacationState defines model for VacationState.
 type VacationState struct {
@@ -1328,7 +1287,7 @@ type UpdateTaskJSONRequestBody = CareTaskInput
 type LogTaskEventJSONRequestBody = CareEventInput
 
 // SetVacationJSONRequestBody defines body for SetVacation for application/json ContentType.
-type SetVacationJSONRequestBody = VacationInput
+type SetVacationJSONRequestBody = Vacation
 
 // ReturnFromVacationJSONRequestBody defines body for ReturnFromVacation for application/json ContentType.
 type ReturnFromVacationJSONRequestBody = VacationReturn
@@ -1491,16 +1450,13 @@ type ServerInterface interface {
 	// GetToday Care due today or overdue, plus the next 7 days, for active plants.
 	// (GET /today)
 	GetToday(w http.ResponseWriter, r *http.Request)
-	// DeleteVacation Cancel the trip without logging any care.
-	// (DELETE /vacation)
-	DeleteVacation(w http.ResponseWriter, r *http.Request)
 	// GetVacation The household's trip, if one is set.
 	// (GET /vacation)
 	GetVacation(w http.ResponseWriter, r *http.Request)
 	// SetVacation Set the household's trip, replacing any other.
 	// (PUT /vacation)
 	SetVacation(w http.ResponseWriter, r *http.Request)
-	// ReturnFromVacation Say how the plants were looked after, log that care, and end the trip.
+	// ReturnFromVacation Log the care the plants got while away, and end the trip.
 	// (POST /vacation/return)
 	ReturnFromVacation(w http.ResponseWriter, r *http.Request)
 }
@@ -2615,20 +2571,6 @@ func (siw *ServerInterfaceWrapper) GetToday(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
-// DeleteVacation operation middleware
-func (siw *ServerInterfaceWrapper) DeleteVacation(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteVacation(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // GetVacation operation middleware
 func (siw *ServerInterfaceWrapper) GetVacation(w http.ResponseWriter, r *http.Request) {
 
@@ -2798,7 +2740,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/password", wrapper.ChangePassword)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/settings", wrapper.UpdateSettings)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/vacation", wrapper.DeleteVacation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/vacation", wrapper.GetVacation)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/vacation", wrapper.SetVacation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/vacation/return", wrapper.ReturnFromVacation)
@@ -5702,37 +5643,6 @@ func (response GetToday401ApplicationProblemPlusJSONResponse) VisitGetTodayRespo
 	return err
 }
 
-type DeleteVacationRequestObject struct {
-}
-
-type DeleteVacationResponseObject interface {
-	VisitDeleteVacationResponse(w http.ResponseWriter) error
-}
-
-type DeleteVacation204Response struct {
-}
-
-func (response DeleteVacation204Response) VisitDeleteVacationResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type DeleteVacation401ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response DeleteVacation401ApplicationProblemPlusJSONResponse) VisitDeleteVacationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type GetVacationRequestObject struct {
 }
 
@@ -5830,18 +5740,12 @@ type ReturnFromVacationResponseObject interface {
 	VisitReturnFromVacationResponse(w http.ResponseWriter) error
 }
 
-type ReturnFromVacation200JSONResponse VacationReturned
+type ReturnFromVacation204Response struct {
+}
 
-func (response ReturnFromVacation200JSONResponse) VisitReturnFromVacationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
+func (response ReturnFromVacation204Response) VisitReturnFromVacationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
 }
 
 type ReturnFromVacation400ApplicationProblemPlusJSONResponse struct {
@@ -5884,20 +5788,6 @@ func (response ReturnFromVacation404ApplicationProblemPlusJSONResponse) VisitRet
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ReturnFromVacation409ApplicationProblemPlusJSONResponse Problem
-
-func (response ReturnFromVacation409ApplicationProblemPlusJSONResponse) VisitReturnFromVacationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6060,16 +5950,13 @@ type StrictServerInterface interface {
 	// GetToday Care due today or overdue, plus the next 7 days, for active plants.
 	// (GET /today)
 	GetToday(ctx context.Context, request GetTodayRequestObject) (GetTodayResponseObject, error)
-	// DeleteVacation Cancel the trip without logging any care.
-	// (DELETE /vacation)
-	DeleteVacation(ctx context.Context, request DeleteVacationRequestObject) (DeleteVacationResponseObject, error)
 	// GetVacation The household's trip, if one is set.
 	// (GET /vacation)
 	GetVacation(ctx context.Context, request GetVacationRequestObject) (GetVacationResponseObject, error)
 	// SetVacation Set the household's trip, replacing any other.
 	// (PUT /vacation)
 	SetVacation(ctx context.Context, request SetVacationRequestObject) (SetVacationResponseObject, error)
-	// ReturnFromVacation Say how the plants were looked after, log that care, and end the trip.
+	// ReturnFromVacation Log the care the plants got while away, and end the trip.
 	// (POST /vacation/return)
 	ReturnFromVacation(ctx context.Context, request ReturnFromVacationRequestObject) (ReturnFromVacationResponseObject, error)
 }
@@ -7579,30 +7466,6 @@ func (sh *strictHandler) GetToday(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetTodayResponseObject); ok {
 		if err := validResponse.VisitGetTodayResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// DeleteVacation operation middleware
-func (sh *strictHandler) DeleteVacation(w http.ResponseWriter, r *http.Request) {
-	var request DeleteVacationRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.DeleteVacation(ctx, request.(DeleteVacationRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "DeleteVacation")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(DeleteVacationResponseObject); ok {
-		if err := validResponse.VisitDeleteVacationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

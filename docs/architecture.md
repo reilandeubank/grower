@@ -138,24 +138,12 @@ The UI labels these tasks "Check soil".
 
 ### Vacation mode
 
-The household has at most one trip (`vacation`, a single row): a first and last day away, both civil dates, at most 90 days long.
-Its status follows the asking user's today: `upcoming` before the first day, `away` through the last, `back` after it.
-
-While a trip covers a user's date, their daily reminder and its "remind later" copy are skipped (the job is marked done with a note), unless their `vacation_reminders` setting is on.
-Today and the schedules don't change, so anyone at home can keep logging care as usual.
-
-Coming back (`POST /vacation/return`, from Today's card, or early while `away`) logs what the plants got and then ends the trip.
-The logged range runs from the first day away to the last, or to yesterday if that is sooner.
-Every logged event is a `done` with the note "Logged after vacation".
-
-- `on_schedule`: for each active task except check-ins, `schedule.Planned` replays the scheduler over the range, logging a done on each day the task falls due.
-  A task already overdue when the trip starts is logged on the first day away.
-  Snoozes, fixed anchors, seasonal factors and soil checks are followed as they would be day to day.
-- `watered_on` with a date: one done on that date for each water task without a done or skip on or after it.
-  The date may be up to 30 days before the trip and no later than today.
-- `nothing`: logs nothing; anything overdue shows on Today as usual.
-
-Cancelling a trip (`DELETE /vacation`) logs nothing.
+The household has at most one trip (`vacation`, a single row): a first and last day away, both civil dates.
+While a trip covers a user's date, their daily reminder is skipped unless their `vacation_reminders` setting is on; schedules don't change.
+After the last day, Today asks how the plants were looked after (`POST /vacation/return`), logs it as `done` events noted "Logged after vacation", and ends the trip.
+`on_schedule` uses `schedule.Planned` to log each task except check-ins on the days it falls due during the trip, up to yesterday; a task already overdue when the trip starts gets nothing.
+`watered_on` logs one done on the date for each water task that had started by then.
+`nothing` logs nothing, and is also how a trip is cancelled.
 
 ## Light environment
 

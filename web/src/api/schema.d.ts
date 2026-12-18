@@ -126,16 +126,14 @@ export interface paths {
         };
         /**
          * The household's trip, if one is set.
-         * @description One trip at a time for the whole household (docs/architecture.md, "Vacation mode").
-         *     While it lasts, the daily reminder pauses for everyone who hasn't turned on
-         *     vacation_reminders. Its status uses today in the user's time zone.
+         * @description One trip for the whole household (docs/architecture.md, "Vacation mode").
+         *     While it lasts, the daily reminder pauses for everyone who hasn't turned on vacation_reminders.
          */
         get: operations["getVacation"];
         /** Set the household's trip, replacing any other. */
         put: operations["setVacation"];
         post?: never;
-        /** Cancel the trip without logging any care. */
-        delete: operations["deleteVacation"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -151,13 +149,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Say how the plants were looked after, log that care, and end the trip.
-         * @description Allowed once the trip has started. `on_schedule` logs each task as done on the days
-         *     it fell due from the first day of the trip until the day before today or the last
-         *     day, whichever is earlier, assuming each was done on time (check-ins excepted).
-         *     `watered_on` logs every water task done on `date`, unless it was already done or
-         *     skipped on or after it. `nothing` logs nothing. Logged events carry the note
-         *     "Logged after vacation" and can be undone one by one.
+         * Log the care the plants got while away, and end the trip.
+         * @description `on_schedule` logs each task done on the days it fell due during the trip, up to yesterday (check-ins excepted).
+         *     `watered_on` logs every water task done on `date`.
+         *     `nothing` logs nothing, which also cancels a trip.
          */
         post: operations["returnFromVacation"];
         delete?: never;
@@ -795,7 +790,7 @@ export interface components {
             /** @description Keep sending this user the daily reminder while the household is on vacation. Always in responses; an update without it keeps the current value. */
             vacation_reminders?: boolean;
         };
-        VacationInput: {
+        Vacation: {
             /**
              * Format: date
              * @description The first day away.
@@ -803,21 +798,9 @@ export interface components {
             starts_on: string;
             /**
              * Format: date
-             * @description The last day away, on or after starts_on, at most 90 days later.
+             * @description The last day away, on or after starts_on.
              */
             ends_on: string;
-        };
-        Vacation: {
-            /** Format: date */
-            starts_on: string;
-            /** Format: date */
-            ends_on: string;
-            /**
-             * @description upcoming: before starts_on. away: from starts_on through ends_on. back: after
-             *     ends_on, until someone says how the plants were looked after.
-             * @enum {string}
-             */
-            status: "upcoming" | "away" | "back";
         };
         VacationState: {
             vacation: components["schemas"]["Vacation"] | null;
@@ -827,13 +810,9 @@ export interface components {
             choice: "on_schedule" | "watered_on" | "nothing";
             /**
              * Format: date
-             * @description Required for watered_on, and not allowed otherwise. No later than today, and no more than 30 days before the trip began.
+             * @description The day everything was watered; required for watered_on, and no later than today.
              */
             date?: string;
-        };
-        VacationReturned: {
-            /** @description How many care events were logged. */
-            logged: number;
         };
         RemindLater: {
             /**
@@ -1653,7 +1632,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VacationInput"];
+                "application/json": components["schemas"]["Vacation"];
             };
         };
         responses: {
@@ -1667,25 +1646,6 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-        };
-    };
-    deleteVacation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cancelled (also returned when there was none). */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
             401: components["responses"]["Problem"];
         };
     };
@@ -1703,18 +1663,15 @@ export interface operations {
         };
         responses: {
             /** @description The trip is over and its care logged. */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["VacationReturned"];
-                };
+                content?: never;
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
         };
     };
     getStorage: {

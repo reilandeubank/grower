@@ -181,7 +181,7 @@ func (d *Digest) process(ctx context.Context, job dbgen.Job) error {
 		if err != nil {
 			return err
 		}
-		if ok && v.Covers(date) {
+		if ok && !date.Before(v.Start) && !date.After(v.End) {
 			return errSkip("skipped: away on vacation")
 		}
 	}

@@ -12,9 +12,6 @@ import (
 	"github.com/reilandeubank/grower/internal/schedule"
 )
 
-// MaxVacationDays bounds a trip, so a typo in the year can't plan care for a decade.
-const MaxVacationDays = 90
-
 // VacationNote is the note on care logged after a vacation, so history shows where it came from.
 const VacationNote = "Logged after vacation"
 
@@ -23,31 +20,6 @@ const VacationNote = "Logged after vacation"
 type Vacation struct {
 	Start, End schedule.Date
 }
-
-// VacationStatus is where a trip stands on a given day. Values match the API.
-type VacationStatus string
-
-const (
-	Upcoming VacationStatus = "upcoming"
-	Away     VacationStatus = "away"
-	// Back means the trip has ended but nobody has said how the plants were looked after.
-	Back VacationStatus = "back"
-)
-
-// Status is where v stands on today.
-func (v Vacation) Status(today schedule.Date) VacationStatus {
-	switch {
-	case today.Before(v.Start):
-		return Upcoming
-	case today.After(v.End):
-		return Back
-	default:
-		return Away
-	}
-}
-
-// Covers reports whether on is a day of the trip.
-func (v Vacation) Covers(on schedule.Date) bool { return v.Status(on) == Away }
 
 // LoadVacation returns the household's trip; ok is false when none is set.
 func LoadVacation(ctx context.Context, q *dbgen.Queries) (v Vacation, ok bool, err error) {
@@ -75,52 +47,44 @@ const (
 	OnSchedule ReturnChoice = "on_schedule"
 	// WateredOn: every plant was watered on one day.
 	WateredOn ReturnChoice = "watered_on"
-	// Nothing: nothing to log.
+	// Nothing: nothing to log, which also cancels a trip.
 	Nothing ReturnChoice = "nothing"
 )
 
-var (
-	// ErrNoVacation means no trip is set.
-	ErrNoVacation = errors.New("no vacation")
-	// ErrNotStarted means the trip hasn't begun, so there is nothing to log yet.
-	ErrNotStarted = errors.New("vacation has not started")
-)
+// ErrNoVacation means no trip is set.
+var ErrNoVacation = errors.New("no vacation")
 
 // Return logs the care a trip had, as choice describes, and ends the trip. It runs in
-// q's transaction and returns how many events it logged. wateredOn is used only for
-// WateredOn. The caller validates choice and wateredOn.
-func Return(ctx context.Context, q *dbgen.Queries, cal Calendar, choice ReturnChoice, wateredOn schedule.Date, now time.Time) (int, error) {
+// q's transaction. wateredOn is used only for WateredOn. The caller validates choice
+// and wateredOn.
+func Return(ctx context.Context, q *dbgen.Queries, cal Calendar, choice ReturnChoice, wateredOn schedule.Date, now time.Time) error {
 	v, ok, err := LoadVacation(ctx, q)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if !ok {
-		return 0, ErrNoVacation
+		return ErrNoVacation
 	}
-	if v.Status(cal.Today) == Upcoming {
-		return 0, ErrNotStarted
-	}
-	logged := 0
 	if choice != Nothing {
-		if logged, err = logReturn(ctx, q, cal, v, choice, wateredOn, now); err != nil {
-			return 0, err
+		if err := logReturn(ctx, q, cal, v, choice, wateredOn, now); err != nil {
+			return err
 		}
 	}
 	if _, err := q.DeleteVacation(ctx); err != nil {
-		return 0, fmt.Errorf("end vacation: %w", err)
+		return fmt.Errorf("end vacation: %w", err)
 	}
-	return logged, nil
+	return nil
 }
 
 // logReturn writes the done events for OnSchedule or WateredOn.
-func logReturn(ctx context.Context, q *dbgen.Queries, cal Calendar, v Vacation, choice ReturnChoice, wateredOn schedule.Date, now time.Time) (int, error) {
+func logReturn(ctx context.Context, q *dbgen.Queries, cal Calendar, v Vacation, choice ReturnChoice, wateredOn schedule.Date, now time.Time) error {
 	rows, err := q.ListActiveTasks(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("list active tasks: %w", err)
+		return fmt.Errorf("list active tasks: %w", err)
 	}
 	events, err := loadEvents(ctx, q, rows)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	// Up to yesterday: what is due today is still today's to do.
 	last := v.End
@@ -128,18 +92,17 @@ func logReturn(ctx context.Context, q *dbgen.Queries, cal Calendar, v Vacation, 
 		last = yesterday
 	}
 	stamp := db.FormatTime(now)
-	logged := 0
 	for _, r := range rows {
 		task, evs, err := scheduleInput(r.CareTask, events[r.CareTask.ID])
 		if err != nil {
-			return 0, err
+			return err
 		}
 		var days []schedule.Date
 		switch {
 		case choice == OnSchedule && r.CareTask.Kind != "check_in":
 			// A check-in is the household's own note on the plant; nobody wrote one.
 			days = schedule.Planned(task, evs, cal.Hemisphere, v.Start, last)
-		case choice == WateredOn && r.CareTask.Kind == "water" && !schedule.CompletedSince(evs, wateredOn):
+		case choice == WateredOn && r.CareTask.Kind == "water" && !task.StartOn.After(wateredOn):
 			days = []schedule.Date{wateredOn}
 		}
 		for _, on := range days {
@@ -147,10 +110,9 @@ func logReturn(ctx context.Context, q *dbgen.Queries, cal Calendar, v Vacation, 
 				ID: db.NewID(), TaskID: r.CareTask.ID, Kind: string(schedule.Done), LocalDate: on.String(),
 				Note: VacationNote, OccurredAt: stamp, CreatedAt: stamp,
 			}); err != nil {
-				return 0, fmt.Errorf("log care for task %s: %w", r.CareTask.ID, err)
+				return fmt.Errorf("log care for task %s: %w", r.CareTask.ID, err)
 			}
-			logged++
 		}
 	}
-	return logged, nil
+	return nil
 }

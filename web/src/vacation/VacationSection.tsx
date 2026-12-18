@@ -2,12 +2,11 @@ import { useState, type FormEvent } from "react";
 import { Plane } from "lucide-react";
 import { problemMessage, type Vacation } from "../api/client";
 import { useCurrentUser } from "../auth/useCurrentUser";
-import { Button, ConfirmButton, ErrorText, Switch, TextField } from "../design";
-import { deviceToday } from "../lib/dates";
+import { Button, ErrorText, Switch, TextField } from "../design";
+import { deviceToday, formatDay } from "../lib/dates";
 import { useUpdateSettings } from "../settings/queries";
 import settingsStyles from "../routes/Settings.module.css";
-import { tripDates, tripStatus } from "./copy";
-import { useCancelVacation, useSetVacation, useVacation } from "./queries";
+import { useReturnFromVacation, useSetVacation, useVacation } from "./queries";
 import styles from "./Vacation.module.css";
 
 /** The household's trip: plan, change or cancel it, and whether this user's reminders keep coming. */
@@ -19,9 +18,7 @@ export function VacationSection() {
   return (
     <div className={settingsStyles.card}>
       <div className={`${settingsStyles.row} ${settingsStyles.block}`}>
-        {vacation.isPending ? (
-          <p className={`t-caption ${settingsStyles.muted}`}>Checking for a trip…</p>
-        ) : vacation.isError ? (
+        {vacation.isError ? (
           <ErrorText>Couldn't load the trip. Check your connection, then try again.</ErrorText>
         ) : editing ? (
           <TripForm trip={trip ?? null} onDone={() => setEditing(false)} />
@@ -36,6 +33,7 @@ export function VacationSection() {
             <Button
               variant="secondary"
               icon={<Plane size={20} strokeWidth={1.75} aria-hidden="true" />}
+              disabled={vacation.isPending}
               onClick={() => setEditing(true)}
             >
               Plan a trip
@@ -49,27 +47,27 @@ export function VacationSection() {
 }
 
 function TripSummary({ trip, onChange }: { trip: Vacation; onChange: () => void }) {
-  const cancel = useCancelVacation();
+  const cancel = useReturnFromVacation();
   const today = deviceToday();
+  const over = today > trip.ends_on;
   return (
     <div className={styles.stack}>
       <div>
-        <p className="t-body-strong">{tripDates(trip, today)}</p>
-        <p className={`t-caption ${settingsStyles.muted} ${styles.status}`}>
-          <Plane size={16} strokeWidth={1.75} aria-hidden="true" />
-          {tripStatus(trip, today)}
+        <p className="t-body-strong">
+          {formatDay(trip.starts_on, today)} to {formatDay(trip.ends_on, today)}
         </p>
+        {over && (
+          <p className={`t-caption ${settingsStyles.muted}`}>Over. Today asks how the plants were looked after.</p>
+        )}
       </div>
-      <Button variant="secondary" onClick={onChange}>
-        Change dates
+      {!over && (
+        <Button variant="secondary" onClick={onChange}>
+          Change dates
+        </Button>
+      )}
+      <Button variant="secondary" loading={cancel.isPending} onClick={() => cancel.mutate({ choice: "nothing" })}>
+        Cancel trip
       </Button>
-      <ConfirmButton
-        label="Cancel trip"
-        question="Cancel this trip? Reminders carry on and nothing gets logged."
-        confirmLabel="Cancel trip"
-        loading={cancel.isPending}
-        onConfirm={() => cancel.mutate()}
-      />
       {cancel.isError && <ErrorText>{problemMessage(cancel.error)}</ErrorText>}
     </div>
   );
@@ -79,37 +77,30 @@ function TripForm({ trip, onDone }: { trip: Vacation | null; onDone: () => void 
   const save = useSetVacation();
   const [start, setStart] = useState(trip?.starts_on ?? "");
   const [end, setEnd] = useState(trip?.ends_on ?? "");
-  const [error, setError] = useState<string>();
-
-  const message = error ?? (save.isError ? problemMessage(save.error) : undefined);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!start || !end) return setError("Pick the first and last days away.");
-    if (end < start) return setError("The last day can't be before the first.");
-    setError(undefined);
     save.mutate({ starts_on: start, ends_on: end }, { onSuccess: onDone });
   };
 
   return (
-    <form className={styles.stack} onSubmit={submit} noValidate>
-      <TextField label="First day away" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+    <form className={styles.stack} onSubmit={submit}>
+      <TextField label="First day away" type="date" value={start} required onChange={(e) => setStart(e.target.value)} />
       <TextField
         label="Last day away"
         type="date"
         value={end}
         min={start || undefined}
+        required
         onChange={(e) => setEnd(e.target.value)}
       />
-      {message && <ErrorText>{message}</ErrorText>}
-      <div className={styles.buttons}>
-        <Button variant="ghost" onClick={onDone} disabled={save.isPending}>
-          Cancel
-        </Button>
-        <Button type="submit" loading={save.isPending}>
-          Save trip
-        </Button>
-      </div>
+      {save.isError && <ErrorText>{problemMessage(save.error)}</ErrorText>}
+      <Button type="submit" loading={save.isPending}>
+        Save trip
+      </Button>
+      <Button variant="ghost" onClick={onDone} disabled={save.isPending}>
+        Cancel
+      </Button>
     </form>
   );
 }
