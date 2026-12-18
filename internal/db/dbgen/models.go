@@ -144,13 +144,14 @@ type Session struct {
 }
 
 type Setting struct {
-	UserID          string
-	Timezone        string
-	Hemisphere      string
-	DigestLocalTime string
-	CreatedAt       string
-	UpdatedAt       string
-	LaterLocalTime  string
+	UserID            string
+	Timezone          string
+	Hemisphere        string
+	DigestLocalTime   string
+	CreatedAt         string
+	UpdatedAt         string
+	LaterLocalTime    string
+	VacationReminders int64
 }
 
 type Species struct {
@@ -176,4 +177,12 @@ type User struct {
 	PasswordHash string
 	CreatedAt    string
 	UpdatedAt    string
+}
+
+type Vacation struct {
+	ID        int64
+	StartsOn  string
+	EndsOn    string
+	CreatedAt string
+	UpdatedAt string
 }

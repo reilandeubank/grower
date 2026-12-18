@@ -141,6 +141,65 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
+  /vacation:
+    get:
+      operationId: getVacation
+      summary: The household's trip, if one is set.
+      description: |
+        One trip for the whole household (docs/architecture.md, "Vacation mode").
+        While it lasts, the daily reminder pauses for everyone who hasn't turned on vacation_reminders.
+      responses:
+        "200":
+          description: The trip, or null.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VacationState"
+        "401":
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setVacation
+      summary: Set the household's trip, replacing any other.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Vacation"
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vacation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+  /vacation/return:
+    post:
+      operationId: returnFromVacation
+      summary: Log the care the plants got while away, and end the trip.
+      description: |
+        `on_schedule` logs each task done on the days it fell due during the trip, up to yesterday (check-ins excepted).
+        `watered_on` logs every water task done on `date`.
+        `nothing` logs nothing, which also cancels a trip.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VacationReturn"
+      responses:
+        "204":
+          description: The trip is over and its care logged.
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
   /storage:
     get:
       operationId: getStorage
@@ -1117,6 +1176,42 @@ components:
             before this time offers a "Remind me at" action. An update without it keeps
             the current value.
           example: "17:30"
+        vacation_reminders:
+          type: boolean
+          description: >-
+            Keep sending this user the daily reminder while the household is on vacation.
+            Always in responses; an update without it keeps the current value.
+    Vacation:
+      type: object
+      required: [starts_on, ends_on]
+      properties:
+        starts_on:
+          type: string
+          format: date
+          description: The first day away.
+        ends_on:
+          type: string
+          format: date
+          description: The last day away, on or after starts_on.
+    VacationState:
+      type: object
+      required: [vacation]
+      properties:
+        vacation:
+          allOf:
+            - $ref: "#/components/schemas/Vacation"
+          nullable: true
+    VacationReturn:
+      type: object
+      required: [choice]
+      properties:
+        choice:
+          type: string
+          enum: [on_schedule, watered_on, nothing]
+        date:
+          type: string
+          format: date
+          description: The day everything was watered; required for watered_on, and no later than today.
     RemindLater:
       type: object
       required: [date]

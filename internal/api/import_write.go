@@ -28,10 +28,15 @@ func writeExport(ctx context.Context, d *db.DB, x exportFile, photos map[string]
 			return fmt.Errorf("import settings: %w", err)
 		}
 		s := x.Settings
+		vacationReminders := cur.VacationReminders
+		if s.VacationReminders != nil {
+			vacationReminders = boolInt(*s.VacationReminders)
+		}
 		if _, err := q.UpdateSettings(ctx, dbgen.UpdateSettingsParams{
 			Timezone: cmp.Or(s.Timezone, cur.Timezone), DigestLocalTime: cmp.Or(s.DigestTime, cur.DigestLocalTime),
 			LaterLocalTime: cmp.Or(s.LaterTime, cur.LaterLocalTime),
-			Hemisphere:     cmp.Or(string(s.Hemisphere), cur.Hemisphere), UpdatedAt: at, UserID: userID,
+			Hemisphere:     cmp.Or(string(s.Hemisphere), cur.Hemisphere), VacationReminders: vacationReminders,
+			UpdatedAt: at, UserID: userID,
 		}); err != nil {
 			return fmt.Errorf("import settings: %w", err)
 		}

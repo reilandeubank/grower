@@ -136,6 +136,15 @@ Next check (voids, ordering, snooze and pause as above):
 `current_interval_days` for a check task is `learned`.
 The UI labels these tasks "Check soil".
 
+### Vacation mode
+
+The household has at most one trip (`vacation`, a single row): a first and last day away, both civil dates.
+While a trip covers a user's date, their daily reminder is skipped unless their `vacation_reminders` setting is on; schedules don't change.
+After the last day, Today asks how the plants were looked after (`POST /vacation/return`), logs it as `done` events noted "Logged after vacation", and ends the trip.
+`on_schedule` uses `schedule.Planned` to log each task except check-ins on the days it falls due during the trip, up to yesterday; a task already overdue when the trip starts gets nothing.
+`watered_on` logs one done on the date for each water task that had started by then.
+`nothing` logs nothing, and is also how a trip is cancelled.
+
 ## Light environment
 
 `internal/light` is mirrored in `web/src/light/rules.ts`; both are pure and table-tested.

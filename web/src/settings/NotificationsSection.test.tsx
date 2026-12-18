@@ -207,6 +207,7 @@ describe("Notifications settings", () => {
         digest_time: "07:30",
         later_time: "17:30",
         hemisphere: "north",
+        vacation_reminders: false,
       }),
     );
   });
@@ -239,6 +240,7 @@ describe("Notifications settings", () => {
         digest_time: "08:00",
         later_time: "18:15",
         hemisphere: "north",
+        vacation_reminders: false,
       }),
     );
   });

@@ -57,7 +57,7 @@ describe("Settings", () => {
 
     await waitFor(() =>
 
-      expect(saved).toEqual({ timezone: "America/New_York", digest_time: "08:00", later_time: "17:30", hemisphere: "north" }),
+      expect(saved).toEqual({ timezone: "America/New_York", digest_time: "08:00", later_time: "17:30", hemisphere: "north", vacation_reminders: false }),
 
     );
     expect(await screen.findByRole("button", { name: "Time zone America/New York" })).toBeTruthy();
@@ -78,7 +78,7 @@ describe("Settings", () => {
     expect((within(group).getByRole("radio", { name: "Northern" }) as HTMLInputElement).checked).toBe(true);
     await userEvent.click(within(group).getByRole("radio", { name: "Southern" }));
     await waitFor(() =>
-      expect(saved).toEqual({ timezone: "America/Chicago", digest_time: "08:00", later_time: "17:30", hemisphere: "south" }),
+      expect(saved).toEqual({ timezone: "America/Chicago", digest_time: "08:00", later_time: "17:30", hemisphere: "south", vacation_reminders: false }),
     );
     await waitFor(() => expect((within(group).getByRole("radio", { name: "Southern" }) as HTMLInputElement).checked).toBe(true));
   });
