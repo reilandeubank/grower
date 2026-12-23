@@ -365,6 +365,27 @@ func (e TaskKind) Valid() bool {
 	}
 }
 
+// Defines values for VacationReturnChoice.
+const (
+	Nothing    VacationReturnChoice = "nothing"
+	OnSchedule VacationReturnChoice = "on_schedule"
+	WateredOn  VacationReturnChoice = "watered_on"
+)
+
+// Valid indicates whether the value is a known member of the VacationReturnChoice enum.
+func (e VacationReturnChoice) Valid() bool {
+	switch e {
+	case Nothing:
+		return true
+	case OnSchedule:
+		return true
+	case WateredOn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WindowDistance.
 const (
 	AcrossRoom WindowDistance = "across_room"
@@ -977,6 +998,9 @@ type Settings struct {
 	//
 	// Example: America/Chicago
 	Timezone string `json:"timezone"`
+
+	// VacationReminders Keep sending this user the daily reminder while the household is on vacation. Always in responses; an update without it keeps the current value.
+	VacationReminders *bool `json:"vacation_reminders,omitempty"`
 }
 
 // SettingsHemisphere Decides which months count as winter for seasonal care adjustment.
@@ -1123,6 +1147,31 @@ type User struct {
 	Username string `json:"username"`
 }
 
+// Vacation defines model for Vacation.
+type Vacation struct {
+	// EndsOn The last day away, on or after starts_on.
+	EndsOn openapi_types.Date `json:"ends_on"`
+
+	// StartsOn The first day away.
+	StartsOn openapi_types.Date `json:"starts_on"`
+}
+
+// VacationReturn defines model for VacationReturn.
+type VacationReturn struct {
+	Choice VacationReturnChoice `json:"choice"`
+
+	// Date The day everything was watered; required for watered_on, and no later than today.
+	Date *openapi_types.Date `json:"date,omitempty"`
+}
+
+// VacationReturnChoice defines model for VacationReturn.Choice.
+type VacationReturnChoice string
+
+// VacationState defines model for VacationState.
+type VacationState struct {
+	Vacation *Vacation `json:"vacation"`
+}
+
 // VapidKey defines model for VapidKey.
 type VapidKey struct {
 	// PublicKey The server's VAPID public key, URL-safe base64, for PushManager.subscribe.
@@ -1236,6 +1285,12 @@ type UpdateTaskJSONRequestBody = CareTaskInput
 
 // LogTaskEventJSONRequestBody defines body for LogTaskEvent for application/json ContentType.
 type LogTaskEventJSONRequestBody = CareEventInput
+
+// SetVacationJSONRequestBody defines body for SetVacation for application/json ContentType.
+type SetVacationJSONRequestBody = Vacation
+
+// ReturnFromVacationJSONRequestBody defines body for ReturnFromVacation for application/json ContentType.
+type ReturnFromVacationJSONRequestBody = VacationReturn
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1395,6 +1450,15 @@ type ServerInterface interface {
 	// GetToday Care due today or overdue, plus the next 7 days, for active plants.
 	// (GET /today)
 	GetToday(w http.ResponseWriter, r *http.Request)
+	// GetVacation The household's trip, if one is set.
+	// (GET /vacation)
+	GetVacation(w http.ResponseWriter, r *http.Request)
+	// SetVacation Set the household's trip, replacing any other.
+	// (PUT /vacation)
+	SetVacation(w http.ResponseWriter, r *http.Request)
+	// ReturnFromVacation Log the care the plants got while away, and end the trip.
+	// (POST /vacation/return)
+	ReturnFromVacation(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -2507,6 +2571,48 @@ func (siw *ServerInterfaceWrapper) GetToday(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// GetVacation operation middleware
+func (siw *ServerInterfaceWrapper) GetVacation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetVacation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetVacation operation middleware
+func (siw *ServerInterfaceWrapper) SetVacation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetVacation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReturnFromVacation operation middleware
+func (siw *ServerInterfaceWrapper) ReturnFromVacation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReturnFromVacation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -2634,6 +2740,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/password", wrapper.ChangePassword)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/settings", wrapper.UpdateSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/vacation", wrapper.GetVacation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/vacation", wrapper.SetVacation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/vacation/return", wrapper.ReturnFromVacation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/storage", wrapper.GetStorage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/export", wrapper.ExportData)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api-tokens", wrapper.ListApiTokens)
@@ -5534,6 +5643,155 @@ func (response GetToday401ApplicationProblemPlusJSONResponse) VisitGetTodayRespo
 	return err
 }
 
+type GetVacationRequestObject struct {
+}
+
+type GetVacationResponseObject interface {
+	VisitGetVacationResponse(w http.ResponseWriter) error
+}
+
+type GetVacation200JSONResponse VacationState
+
+func (response GetVacation200JSONResponse) VisitGetVacationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVacation401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetVacation401ApplicationProblemPlusJSONResponse) VisitGetVacationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVacationRequestObject struct {
+	Body *SetVacationJSONRequestBody
+}
+
+type SetVacationResponseObject interface {
+	VisitSetVacationResponse(w http.ResponseWriter) error
+}
+
+type SetVacation200JSONResponse Vacation
+
+func (response SetVacation200JSONResponse) VisitSetVacationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVacation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetVacation400ApplicationProblemPlusJSONResponse) VisitSetVacationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVacation401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetVacation401ApplicationProblemPlusJSONResponse) VisitSetVacationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnFromVacationRequestObject struct {
+	Body *ReturnFromVacationJSONRequestBody
+}
+
+type ReturnFromVacationResponseObject interface {
+	VisitReturnFromVacationResponse(w http.ResponseWriter) error
+}
+
+type ReturnFromVacation204Response struct {
+}
+
+func (response ReturnFromVacation204Response) VisitReturnFromVacationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReturnFromVacation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ReturnFromVacation400ApplicationProblemPlusJSONResponse) VisitReturnFromVacationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnFromVacation401ApplicationProblemPlusJSONResponse Problem
+
+func (response ReturnFromVacation401ApplicationProblemPlusJSONResponse) VisitReturnFromVacationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnFromVacation404ApplicationProblemPlusJSONResponse Problem
+
+func (response ReturnFromVacation404ApplicationProblemPlusJSONResponse) VisitReturnFromVacationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListApiTokens The current user's API tokens, oldest first. Secrets are never returned again.
@@ -5692,6 +5950,15 @@ type StrictServerInterface interface {
 	// GetToday Care due today or overdue, plus the next 7 days, for active plants.
 	// (GET /today)
 	GetToday(ctx context.Context, request GetTodayRequestObject) (GetTodayResponseObject, error)
+	// GetVacation The household's trip, if one is set.
+	// (GET /vacation)
+	GetVacation(ctx context.Context, request GetVacationRequestObject) (GetVacationResponseObject, error)
+	// SetVacation Set the household's trip, replacing any other.
+	// (PUT /vacation)
+	SetVacation(ctx context.Context, request SetVacationRequestObject) (SetVacationResponseObject, error)
+	// ReturnFromVacation Log the care the plants got while away, and end the trip.
+	// (POST /vacation/return)
+	ReturnFromVacation(ctx context.Context, request ReturnFromVacationRequestObject) (ReturnFromVacationResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -7199,6 +7466,92 @@ func (sh *strictHandler) GetToday(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetTodayResponseObject); ok {
 		if err := validResponse.VisitGetTodayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetVacation operation middleware
+func (sh *strictHandler) GetVacation(w http.ResponseWriter, r *http.Request) {
+	var request GetVacationRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetVacation(ctx, request.(GetVacationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetVacation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetVacationResponseObject); ok {
+		if err := validResponse.VisitGetVacationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetVacation operation middleware
+func (sh *strictHandler) SetVacation(w http.ResponseWriter, r *http.Request) {
+	var request SetVacationRequestObject
+
+	var body SetVacationJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetVacation(ctx, request.(SetVacationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetVacation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetVacationResponseObject); ok {
+		if err := validResponse.VisitSetVacationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReturnFromVacation operation middleware
+func (sh *strictHandler) ReturnFromVacation(w http.ResponseWriter, r *http.Request) {
+	var request ReturnFromVacationRequestObject
+
+	var body ReturnFromVacationJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReturnFromVacation(ctx, request.(ReturnFromVacationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReturnFromVacation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReturnFromVacationResponseObject); ok {
+		if err := validResponse.VisitReturnFromVacationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

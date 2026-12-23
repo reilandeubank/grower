@@ -32,7 +32,7 @@ func (q *Queries) CreateSettings(ctx context.Context, arg CreateSettingsParams) 
 }
 
 const getHouseholdSettings = `-- name: GetHouseholdSettings :one
-SELECT settings.user_id, settings.timezone, settings.hemisphere, settings.digest_local_time, settings.created_at, settings.updated_at, settings.later_local_time
+SELECT settings.user_id, settings.timezone, settings.hemisphere, settings.digest_local_time, settings.created_at, settings.updated_at, settings.later_local_time, settings.vacation_reminders
 FROM settings
 JOIN users ON users.id = settings.user_id
 ORDER BY users.created_at, users.id
@@ -56,12 +56,13 @@ func (q *Queries) GetHouseholdSettings(ctx context.Context) (GetHouseholdSetting
 		&i.Setting.CreatedAt,
 		&i.Setting.UpdatedAt,
 		&i.Setting.LaterLocalTime,
+		&i.Setting.VacationReminders,
 	)
 	return i, err
 }
 
 const getSettings = `-- name: GetSettings :one
-SELECT user_id, timezone, hemisphere, digest_local_time, created_at, updated_at, later_local_time FROM settings WHERE user_id = ?
+SELECT user_id, timezone, hemisphere, digest_local_time, created_at, updated_at, later_local_time, vacation_reminders FROM settings WHERE user_id = ?
 `
 
 func (q *Queries) GetSettings(ctx context.Context, userID string) (Setting, error) {
@@ -75,12 +76,13 @@ func (q *Queries) GetSettings(ctx context.Context, userID string) (Setting, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LaterLocalTime,
+		&i.VacationReminders,
 	)
 	return i, err
 }
 
 const listSettings = `-- name: ListSettings :many
-SELECT user_id, timezone, hemisphere, digest_local_time, created_at, updated_at, later_local_time FROM settings ORDER BY user_id
+SELECT user_id, timezone, hemisphere, digest_local_time, created_at, updated_at, later_local_time, vacation_reminders FROM settings ORDER BY user_id
 `
 
 // Every user's settings, for the daily reminder.
@@ -101,6 +103,7 @@ func (q *Queries) ListSettings(ctx context.Context) ([]Setting, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.LaterLocalTime,
+			&i.VacationReminders,
 		); err != nil {
 			return nil, err
 		}
@@ -116,17 +119,18 @@ func (q *Queries) ListSettings(ctx context.Context) ([]Setting, error) {
 }
 
 const updateSettings = `-- name: UpdateSettings :one
-UPDATE settings SET timezone = ?, digest_local_time = ?, later_local_time = ?, hemisphere = ?, updated_at = ? WHERE user_id = ?
-RETURNING user_id, timezone, hemisphere, digest_local_time, created_at, updated_at, later_local_time
+UPDATE settings SET timezone = ?, digest_local_time = ?, later_local_time = ?, hemisphere = ?, vacation_reminders = ?, updated_at = ? WHERE user_id = ?
+RETURNING user_id, timezone, hemisphere, digest_local_time, created_at, updated_at, later_local_time, vacation_reminders
 `
 
 type UpdateSettingsParams struct {
-	Timezone        string
-	DigestLocalTime string
-	LaterLocalTime  string
-	Hemisphere      string
-	UpdatedAt       string
-	UserID          string
+	Timezone          string
+	DigestLocalTime   string
+	LaterLocalTime    string
+	Hemisphere        string
+	VacationReminders int64
+	UpdatedAt         string
+	UserID            string
 }
 
 func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) (Setting, error) {
@@ -135,6 +139,7 @@ func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) 
 		arg.DigestLocalTime,
 		arg.LaterLocalTime,
 		arg.Hemisphere,
+		arg.VacationReminders,
 		arg.UpdatedAt,
 		arg.UserID,
 	)
@@ -147,6 +152,7 @@ func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LaterLocalTime,
+		&i.VacationReminders,
 	)
 	return i, err
 }

@@ -56,7 +56,20 @@ func TestUpdateSettings(t *testing.T) {
 	if got.LaterTime != "18:15" {
 		t.Errorf("later time without later_time = %q, want 18:15", got.LaterTime)
 	}
-	if me := expectJSON[apigen.Me](t, e.call(c, http.MethodGet, "/api/v1/me", ""), http.StatusOK); me.Settings != got {
+	if got.VacationReminders == nil || *got.VacationReminders {
+		t.Errorf("vacation reminders by default = %v, want false", got.VacationReminders)
+	}
+	got = expectJSON[apigen.Settings](t, e.call(c, http.MethodPut, "/api/v1/settings", `{"timezone":"Europe/London","digest_time":"07:30","hemisphere":"south","vacation_reminders":true}`), http.StatusOK)
+	if got.VacationReminders == nil || !*got.VacationReminders {
+		t.Errorf("vacation reminders after turning on = %v", got.VacationReminders)
+	}
+	// A client that predates vacation_reminders keeps the saved one.
+	got = expectJSON[apigen.Settings](t, e.call(c, http.MethodPut, "/api/v1/settings", `{"timezone":"Europe/London","digest_time":"07:30","hemisphere":"south"}`), http.StatusOK)
+	if got.VacationReminders == nil || !*got.VacationReminders {
+		t.Errorf("vacation reminders without the field = %v, want true", got.VacationReminders)
+	}
+	if me := expectJSON[apigen.Me](t, e.call(c, http.MethodGet, "/api/v1/me", ""), http.StatusOK); me.Settings.Timezone != got.Timezone || me.Settings.DigestTime != got.DigestTime ||
+		me.Settings.LaterTime != got.LaterTime || me.Settings.Hemisphere != got.Hemisphere || me.Settings.VacationReminders == nil || !*me.Settings.VacationReminders {
 		t.Errorf("me settings = %+v", me.Settings)
 	}
 	if got := e.today(c).Date.String(); got != "2026-05-01" {

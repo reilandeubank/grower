@@ -291,3 +291,34 @@ func TestLoadKeysPersists(t *testing.T) {
 		t.Errorf("mode = %v, want 0600", fi.Mode().Perm())
 	}
 }
+
+func TestDigestPausedOnVacation(t *testing.T) {
+	f := newFixture(t, "UTC", "08:00")
+	ctx, q := context.Background(), f.digest.DB.Writer()
+	_, err := q.SetVacation(ctx, dbgen.SetVacationParams{StartsOn: "2026-03-02", EndsOn: "2026-03-03", Now: "2026-01-01T00:00:00Z"})
+	must(t, err)
+	at := func(day int) time.Time { return time.Date(2026, 3, day, 9, 0, 0, 0, time.UTC) }
+	if got := f.tick(at(1)); got != 1 {
+		t.Fatalf("day before the trip: %d pushes, want 1", got)
+	}
+	if got := f.tick(at(2)); got != 1 {
+		t.Fatalf("first day away: %d pushes, want still 1", got)
+	}
+	if j := f.jobs(); j[1].Note.String != "skipped: away on vacation" {
+		t.Errorf("job note = %q", j[1].Note.String)
+	}
+
+	// Keeping reminders on vacation sends the last day's.
+	_, err = q.UpdateSettings(ctx, dbgen.UpdateSettingsParams{Timezone: "UTC", DigestLocalTime: "08:00", LaterLocalTime: "17:30", Hemisphere: "north", VacationReminders: 1, UpdatedAt: "2026-01-01T00:00:00Z", UserID: f.userID})
+	must(t, err)
+	if got := f.tick(at(3)); got != 2 {
+		t.Fatalf("last day away, reminders kept: %d pushes, want 2", got)
+	}
+
+	// The day after, reminders are back for everyone.
+	_, err = q.UpdateSettings(ctx, dbgen.UpdateSettingsParams{Timezone: "UTC", DigestLocalTime: "08:00", LaterLocalTime: "17:30", Hemisphere: "north", UpdatedAt: "2026-01-01T00:00:00Z", UserID: f.userID})
+	must(t, err)
+	if got := f.tick(at(4)); got != 3 {
+		t.Fatalf("day after the trip: %d pushes, want 3", got)
+	}
+}
