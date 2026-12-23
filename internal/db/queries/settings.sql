@@ -10,7 +10,7 @@ SELECT * FROM settings WHERE user_id = ?;
 SELECT * FROM settings ORDER BY user_id;
 
 -- name: UpdateSettings :one
-UPDATE settings SET timezone = ?, digest_local_time = ?, later_local_time = ?, hemisphere = ?, updated_at = ? WHERE user_id = ?
+UPDATE settings SET timezone = ?, digest_local_time = ?, later_local_time = ?, hemisphere = ?, vacation_reminders = ?, updated_at = ? WHERE user_id = ?
 RETURNING *;
 
 -- The first account's settings: the time zone and hemisphere that household-wide

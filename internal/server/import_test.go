@@ -40,7 +40,7 @@ func richExport(t *testing.T) []byte {
 	e := newEnv(t, envOptions{})
 	c := e.loginCookie()
 	expectJSON[apigen.Settings](t, e.call(c, http.MethodPut, "/api/v1/settings",
-		`{"timezone":"Australia/Sydney","digest_time":"07:30","later_time":"18:45","hemisphere":"south"}`), http.StatusOK)
+		`{"timezone":"Australia/Sydney","digest_time":"07:30","later_time":"18:45","hemisphere":"south","vacation_reminders":true}`), http.StatusOK)
 
 	shelf := expectJSON[apigen.Location](t, e.call(c, http.MethodPost, "/api/v1/locations",
 		`{"name":"Shelf","light":"medium","notes":"By the desk","windows":[{"direction":"w","count":2},{"direction":"ne","count":1}]}`), http.StatusCreated)

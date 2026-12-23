@@ -24,7 +24,8 @@ const (
 	firstRetry = time.Minute
 )
 
-// Digest sends each user the daily reminder at their digest time. Each day's reminder
+// Digest sends each user the daily reminder at their digest time, except on the days
+// of a vacation unless they keep reminders then. Each day's reminder
 // is a jobs row keyed digest:<user>:<local date>, so restarts never queue it twice.
 // It is sent before the row is marked done: a crash in between repeats it once, which
 // beats losing it (docs/architecture.md, "Auth and operations").
@@ -174,6 +175,15 @@ func (d *Digest) process(ctx context.Context, job dbgen.Job) error {
 	// After downtime or long retries, yesterday's "needs care today" would mislead.
 	if date.Compare(schedule.Today(d.Now(), loc)) < 0 {
 		return errSkip("skipped: the day ended before it was sent")
+	}
+	if settings.VacationReminders == 0 {
+		v, ok, err := care.LoadVacation(ctx, d.DB.Reader())
+		if err != nil {
+			return err
+		}
+		if ok && !date.Before(v.Start) && !date.After(v.End) {
+			return errSkip("skipped: away on vacation")
+		}
 	}
 	agenda, err := care.Today(ctx, d.DB.Reader(), care.Calendar{Today: date, Hemisphere: schedule.Hemisphere(settings.Hemisphere)})
 	if err != nil {

@@ -9,6 +9,7 @@ import { TaskActionsSheet, type ActionExtra } from "../care/TaskActionsSheet";
 import { AppShell, Button, EmptyState, TaskRow } from "../design";
 import { formatCivil, formatTodayHeading, greeting } from "../lib/dates";
 import { useNow } from "../lib/useNow";
+import { VacationCard } from "../vacation/VacationCard";
 import { LoadError } from "./LoadError";
 import { Pending } from "./Pending";
 import styles from "./Today.module.css";
@@ -72,6 +73,7 @@ function TodayLists({ date, task_count, overdue, due, upcoming }: TodayData) {
   const next = upcoming[0];
   return (
     <div className={styles.page}>
+      <VacationCard date={date} />
       {overdue.length > 0 && (
         <Section
           title={
