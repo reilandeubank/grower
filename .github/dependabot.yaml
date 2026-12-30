@@ -17,6 +17,9 @@ updates:
     groups:
       web:
         update-types: [minor, patch]
+    ignore:
+      # Tracks playwright-driver in flake.lock: bump those together by hand.
+      - dependency-name: "@playwright/test"
 
   - package-ecosystem: github-actions
     directory: /
