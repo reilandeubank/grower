@@ -20,6 +20,7 @@
 
           # Use nixpkgs' Playwright browsers; npm-downloaded ones don't run on NixOS.
           # Keep @playwright/test in web/package.json at the same version as playwright-driver.
+          # Dependabot ignores it: after `nix flake update`, bump it by hand to match.
           PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
           PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
